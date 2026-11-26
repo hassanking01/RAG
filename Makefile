@@ -1,4 +1,3 @@
-VENV=/home/hahchtar/goinfre/VENV
 TAEGET=index
 
 
@@ -9,9 +8,7 @@ run:
 	@uv run -m src
 
 install:
-	mkdir -p $(VENV)
-	UV_PROJECT_ENVIRONMENT=$(VENV) uv sync
-	ln -s $(VENV) .venv
+	uv sync
 
 debug:
 	@uv run python -m pdb -m src $(TAEGET)
