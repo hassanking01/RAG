@@ -47,3 +47,5 @@ if "__main__" == __name__:
         IndexError,
     ) as e:
         print(f"[red]{e.__class__.__name__}[/red]:", e)
+    except BaseException as e:
+        print(f"[red]{e.__class__.__name__}[/red]", e)

@@ -7,7 +7,7 @@ from typing import Any, cast
 
 import numpy
 from sentence_transformers import SentenceTransformer
-
+from .lexical import Tokens
 from .enums import Filestatus
 from .errors import Patherror
 
@@ -45,23 +45,7 @@ class VectorDb:
 
     def index(self) -> None:
         """Create and save embeddings for all chunks."""
-        try:
-            content = self.chunks_path.read_text()
-        except FileNotFoundError:
-            raise Patherror(
-                f"{self.chunks_path} is no where to be found"
-            )
-        except PermissionError:
-            raise Patherror(
-                f"you dont have access to {self.chunks_path}"
-            )
-        try:
-            chunks: list[dict[str, Any]] = json.loads(content)
-        except BaseException:
-            raise ValueError(
-                f"the {self.chunks_path} is not a valid chunks file"
-                " try running index again"
-            )
+        chunks = Tokens._load_json_file(self.chunks_path)
         documents = []
         try:
             for data in chunks:
@@ -149,23 +133,7 @@ class VectorDb:
         self, file: str = ""
     ) -> dict[str, dict[str, Any]]:
         """Return saved chunks, optionally filtered by file."""
-        try:
-            content = self.chunks_path.read_text()
-        except FileNotFoundError:
-            raise Patherror(
-                f"{self.chunks_path} is no where to be found"
-            )
-        except PermissionError:
-            raise Patherror(
-                f"you dont have access to {self.chunks_path}"
-            )
-        try:
-            chunks: list[dict[str, Any]] = json.loads(content)
-        except BaseException:
-            raise ValueError(
-                f"the {self.chunks_path} is not a valid chunks file"
-                " try running index again"
-            )
+        chunks = Tokens._load_json_file(self.chunks_path)
         if not file:
             return {chunk["id"]: chunk for chunk in chunks}
         else:
@@ -184,7 +152,7 @@ class VectorDb:
         """Return added and removed chunks for a modified file."""
         this_file_chunks = self._get_chunks(file)
         old_docs = set(self.files_history[file])
-        new_docs = set(chunk_id for chunk_id in this_file_chunks)
+        new_docs = set(this_file_chunks)
         to_remove = old_docs - new_docs
         to_add = new_docs - old_docs
         return list(to_add), list(to_remove)

@@ -4,6 +4,8 @@ import pickle
 import re
 from collections import Counter
 from pathlib import Path
+
+from numpy.char import isdigit
 from .errors import Patherror
 from typing import cast, Any
 from .enums import Filestatus
@@ -71,25 +73,70 @@ class Tokens:
         if "_" in token:
             for sub_token in token.split("_"):
                 result += [sub_token.lower()]
-        if re.search(r"([a-z]{2,})([A-Z][a-z]+)", token):
+        if re.search(r"([a-z0-9]{2,})([A-Z][a-z]+)", token):
             tokens = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", token)
             for item in tokens.lower().split():
                 result += [item]
-        return list(
-            filter(lambda x: x not in STOPWORDS_EN and len(x) > 1, result)
-        )
+        final_result = []
+        for token in result:
+            if token in STOPWORDS_EN:
+                continue
+            if token.isdigit():
+                continue
+            if len(token) == 1:
+                continue
+            final_result.append(token)
+        
+        return final_result
 
     @lru_cache(maxsize=1)
     @staticmethod
     def _get_file_content(file_name: str) -> str:
         """Read a file and return its text."""
-        return Path(file_name).read_text()
+        try:
+            return Path(file_name).read_text()
+        except Exception:
+            raise Patherror(
+                f"could not read {file_name}"
+                " try doing index again"
+            )
+
+    @lru_cache
+    @staticmethod
+    def _load_json_file(save_path: Path):
+        try:
+            content = save_path.read_text()
+            data: list[Any] | dict[str, Any] = json.loads(content)
+        except json.JSONDecodeError:
+            raise ValueError(
+                f"the file:[{save_path}] is not valid json"
+                )
+        except PermissionError:
+            raise Patherror(
+                " you dont have Permission for "
+                f"{save_path} file"
+            )
+        except FileNotFoundError:
+            raise Patherror(
+                " the file named "
+                f"{save_path} dose not exist"
+            )
+        except IsADirectoryError:
+            raise Patherror(
+                " the file name "
+                f"{save_path}  you are trying to use is"
+                " a directory"
+            )
+        except BaseException:
+            raise ValueError(
+                f"the {save_path.name} file is corrupted"
+            )
+        return data
 
     @classmethod
     def tokenize(cls, save_path: Path) -> Tokens:
         """Build token indexes from saved chunks."""
-        chunks: list[Any] = json.loads(save_path.read_text())
-
+        chunks = Tokens._load_json_file(save_path)
         files_history: dict[str, list[str]] = {}
         ids: dict[str, list[int]] = {}
         docs_length: dict[str, int] = {}
@@ -159,9 +206,10 @@ class Tokens:
             _ = self.docs_length.pop(doc, None)
         return affected_tokens
 
-    def modify_tokens(self, file: str, chunks_path: Path) -> set[int]:
+    def modify_tokens(self, file: str, save_path: Path) -> set[int]:
         """Update token data for a modified file."""
-        chunks = json.loads(chunks_path.read_text())
+        chunks = Tokens._load_json_file(save_path)
+
         this_file_chunks = {
             chunk["id"]: chunk
             for chunk in chunks
@@ -213,9 +261,10 @@ class Tokens:
                 self.docs_length[doc] += counter[token]
         return affected_tokens
 
-    def add_tokens(self, file: str, chunks_path: Path) -> set[int]:
+    def add_tokens(self, file: str, save_path: Path) -> set[int]:
         """Add token data for a new file."""
-        chunks = json.loads(chunks_path.read_text())
+        chunks = Tokens._load_json_file(save_path)
+
         this_file_chunks = {
             chunk["id"]: chunk
             for chunk in chunks
@@ -375,7 +424,7 @@ class BM25:
     @lru_cache
     def get_chunks_index(self) -> dict[str, int]:
         """Map chunk IDs to their positions in the chunk list."""
-        chunks = json.loads(self.chunks_path.read_text())
+        chunks = Tokens._load_json_file(self.chunks_path)
         return {chunk["id"]: index for index, chunk in enumerate(chunks)}
 
     def search(self, query: str, k) -> list[int]:

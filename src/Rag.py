@@ -7,6 +7,7 @@ from pydantic import ValidationError
 from rich import print
 from rich.traceback import install
 from tqdm import tqdm
+from .lexical import BM25, Tokens
 
 from .chunker import Chunker
 from .models import (
@@ -37,7 +38,6 @@ class RAG:
     """Coordinate chunking, retrieval, evaluation, and answer generation."""
     def __init__(self):
         """Initialize the RAG pipeline and its indexes."""
-        from .lexical import BM25
 
         self.raw_path = Path("data/raw")
         self.processed_path = Path("data/processed")
@@ -62,25 +62,11 @@ class RAG:
             return True
         return False
 
-    def load_cache(self) -> dict[str, dict[str, Any]]:
-        if not self.cache.parent.exists():
-            self.cache.parent.mkdir(parents=True, exist_ok=True)
+    def load_cache(self) -> dict[str, Any]:
+        self.cache.parent.mkdir(parents=True, exist_ok=True)
         if not self.cache.exists():
             return {}
-        try:
-            with open(self.cache) as file:
-                data = json.load(file)
-        except PermissionError:
-            raise Patherror(
-                " you dont have read error for "
-                f"{self.cache} file"
-            )
-        except BaseException:
-            raise ValueError(
-                "the cache file is corrapted"
-                " not valid json file"
-            )
-
+        data: dict[str, Any] = Tokens._load_json_file(self.cache)
         return data
 
     def index(self, max_chunk_size: int = 2000):
@@ -124,10 +110,17 @@ class RAG:
     @lru_cache
     def _get_chunks(self):
         """Load all saved chunks as source models."""
-        return [
-            MinimalSource(**data)
-            for data in json.loads(self.chunker.save_path.read_text())
-        ]
+        try:
+            chunks = Tokens._load_json_file(self.chunker.save_path)
+            return [
+                MinimalSource(**data)
+                for data in chunks
+            ]
+        except ValidationError:
+            raise ValueError(
+                "some of the chunks done have valid"
+                " MinimalSource structer"
+            )
 
     def search(self, query: str, k: int = 10):
         """Search indexed files and return the best sources."""
@@ -178,7 +171,15 @@ class RAG:
                 "the save dir you provided is an existing"
                 " file"
             )
-        rag_dataset = RagDataset(**json.loads(_dataset_path.read_text()))
+        try:
+            dataset = Tokens._load_json_file(_dataset_path)
+            rag_dataset = RagDataset.model_validate(dataset)
+        except ValidationError:
+            raise ValueError(
+                f"the {_dataset_path} if not valid"
+                " RagDataset structer"
+            )
+
         result: list[MinimalSearchResults] = []
         for Unansweredquestion in tqdm(
             rag_dataset.rag_questions,
@@ -313,17 +314,14 @@ class RAG:
         """Answer saved search results and write the answers."""
         model = self.model()
         search_results_file = Path(student_search_results_path)
+        data = Tokens._load_json_file(search_results_file)
         try:
-            string_data = search_results_file.read_text()
-            data = json.loads(string_data)
-        except BaseException:
+            student_search_result = StudentSearchResults.model_validate(data)
+        except ValidationError:
             raise ValueError(
-                f"the file {student_search_results_path} is "
-                "corrapted or its binary now"
+                f"the {search_results_file.name} is not "
+                f"a valid StudentSearchResults data"
             )
-        student_search_result = StudentSearchResults(
-            **data
-        )
         k = student_search_result.k
         results = []
         cache = self.load_cache()

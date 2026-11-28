@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from tqdm import tqdm
-
+from .lexical import Tokens
 from .enums import Filestatus, FileType
 from .errors import EmptyData, Patherror
 
@@ -38,23 +38,25 @@ class Chunker:
 
     def _node_length(self, node: ast.stmt) -> int:
         """Return the character length of an AST node."""
-        start = self.lines[cast(int, node.lineno) - 1] + cast(
-            int, node.col_offset
-        )
-        end = self.lines[cast(int, node.end_lineno) - 1] + cast(
-            int, node.end_col_offset
-        )
+        start, end  = self._get_start_end(node)
         return end - start
 
-    def _get_first_buffer(self):
+    def _get_first_buffer(self) -> int:
         """Return the starting position of the first buffered node."""
         if not self.buffer:
             return -1
-        line_number = cast(int, self.buffer[0].lineno) - 1
-        return self.lines[line_number] + cast(
-            int, self.buffer[0].col_offset
-        )
+        start, _ = self._get_start_end(self.buffer[0])
+        return start
 
+    def _get_start_end(self, node: ast.stmt) -> tuple[int, int]:
+        start_line = node.lineno - 1
+        start_offsit = node.col_offset
+        end_line = cast(int, node.end_lineno) - 1
+        end_offsit = cast(int, node.end_col_offset)
+        start = start_line + start_offsit
+        end = end_line + end_offsit
+        return start, end
+        
     @lru_cache(maxsize=1)
     def _get_chunk_contet(self, file: Path) -> str:
         """Read and return a file's content."""
@@ -71,12 +73,8 @@ class Chunker:
         if not self.buffer:
             return []
         result = []
-        start_line = cast(int, self.buffer[0].lineno) - 1
-        start_offsit = cast(int, self.buffer[0].col_offset)
-        end_line = cast(int, self.buffer[-1].end_lineno) - 1
-        end_offsit = cast(int, self.buffer[-1].end_col_offset) - 1
-        start = self.lines[start_line] + start_offsit
-        end = self.lines[end_line] + end_offsit
+        start, _ = self._get_start_end(self.buffer[0])
+        _, end = self._get_start_end(self.buffer[-1])
         result.extend(self._flush(start, end))
         self.buffer.clear()
         return result
@@ -97,12 +95,7 @@ class Chunker:
         chunks = []
         chunks.extend(self._flush_buffer())
         over_lap = int(self.max_chunk_size * 0.05)
-        end = self.lines[cast(int, node.end_lineno) - 1] + cast(
-            int, node.end_col_offset
-        )
-        start = self.lines[cast(int, node.lineno) - 1] + cast(
-            int, node.col_offset
-        )
+        start, end = self._get_start_end(node)
         new_end = start
         data = self.content[start:].splitlines(keepends=True)
         chunk = ""
@@ -150,7 +143,14 @@ class Chunker:
             return []
         if not self.content.strip():
             return []
-        tree = ast.parse(self.content)
+        try:
+            tree = ast.parse(self.content)
+        except BaseException as e:
+            raise ValueError(
+                "the python file you are"
+                " trying to chunk have an error:"
+                f"{e}"
+                ) 
         chunks = []
         self.lines = [0]
         for line in self.content.splitlines(keepends=True):
@@ -168,9 +168,7 @@ class Chunker:
                 self.buffer.append(node)
                 continue
 
-            end = self.lines[cast(int, node.end_lineno) - 1] + cast(
-                int, node.end_col_offset
-            )
+            _, end = self._get_start_end(node)
             if end - start > self.max_chunk_size:
                 chunks.extend(self._flush_buffer())
 
@@ -375,11 +373,7 @@ class Chunker:
             if file.is_file() and self._is_valid_file(file)
         ]
         self.check_empy_files(files)
-        try:
-            with open(self.save_path) as file:
-                chunks = json.load(file)
-        except Exception:
-            raise Patherror("could not load chunks")
+        chunks = Tokens._load_json_file(self.save_path)
         old_files = {
             chunk["file_path"]: chunk["mtime"] for chunk in chunks
         }
@@ -391,13 +385,22 @@ class Chunker:
             ascii=" ▒",
         ):
             try:
-                if len(file.read_text().strip()) == 0:
+                self.content = file.read_text().strip()
+                if len(self.content) == 0:
                     continue
             except BaseException:
                 continue
-            self.current_file = file
             if self._file_type() == FileType.PYTHON:
-                if len(ast.parse(file.read_text()).body) == 0:
+                
+                try:
+                    tree = ast.parse(self.content)
+                except BaseException as e:
+                    raise ValueError(
+                        "the python file you are"
+                        " trying to chunk have an error:"
+                        f"{e}"
+                    )
+                if not tree.body:
                     continue
             if str(file) not in old_files:
                 edited[str(file)] = Filestatus.ADDED
