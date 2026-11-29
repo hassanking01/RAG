@@ -32,9 +32,13 @@ if "__main__" == __name__:
             print(f"this is the only funtions allowd {list(commands.keys())}")
             exit()
 
-        result = fire.Fire(commands, serialize=lambda _: None)
-        if result:
-            print(result)
+        def serialize(result):
+            if result is commands:
+                return result
+            if result:
+                print(result)
+            return None
+        result = fire.Fire(commands, serialize=serialize)
 
     except KeyboardInterrupt:
         print("good bye")
@@ -47,5 +51,5 @@ if "__main__" == __name__:
         IndexError,
     ) as e:
         print(f"[red]{e.__class__.__name__}[/red]:", e)
-    except BaseException as e:
-        print(f"[red]{e.__class__.__name__}[/red]", e)
+    # except BaseException as e:
+    #     print(f"[red]{e.__class__.__name__}[/red]", e)

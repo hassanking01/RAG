@@ -53,8 +53,8 @@ class Chunker:
         start_offsit = node.col_offset
         end_line = cast(int, node.end_lineno) - 1
         end_offsit = cast(int, node.end_col_offset)
-        start = start_line + start_offsit
-        end = end_line + end_offsit
+        start = self.lines[start_line] + start_offsit
+        end = self.lines[end_line] + end_offsit
         return start, end
         
     @lru_cache(maxsize=1)
@@ -384,8 +384,9 @@ class Chunker:
             colour="#0250f7",
             ascii=" ▒",
         ):
+            self.current_file = file
             try:
-                self.content = file.read_text().strip()
+                self.content = self.current_file.read_text().strip()
                 if len(self.content) == 0:
                     continue
             except BaseException:
