@@ -1,4 +1,3 @@
-import json
 import os
 import pickle
 from functools import lru_cache
@@ -39,17 +38,23 @@ class VectorDb:
         return metadata_path.exists() and embeddings_path.exists()
 
     @lru_cache(maxsize=1)
-    def get_file_content(self, file: str):
+    def get_file_content(self, file: str) -> str:
         """Read and return a file's text."""
         return Path(file).read_text()
 
     def index(self) -> None:
         """Create and save embeddings for all chunks."""
-        chunks = Tokens._load_json_file(self.chunks_path)
+        chunks = cast(
+            list[dict[str, Any]],
+            Tokens._load_json_file(self.chunks_path)
+        )
         documents = []
         try:
             for data in chunks:
-                file_content = self.get_file_content(data["file_path"])
+                file_content = cast(
+                    str,
+                    self.get_file_content(data["file_path"])
+                )
                 documents += [
                     file_content[
                         data["first_character_index"]:
@@ -133,7 +138,10 @@ class VectorDb:
         self, file: str = ""
     ) -> dict[str, dict[str, Any]]:
         """Return saved chunks, optionally filtered by file."""
-        chunks = Tokens._load_json_file(self.chunks_path)
+        chunks = cast(
+            list[dict[str, Any]],
+            Tokens._load_json_file(self.chunks_path)
+        )
         if not file:
             return {chunk["id"]: chunk for chunk in chunks}
         else:
@@ -143,9 +151,9 @@ class VectorDb:
                 if chunk["file_path"] == file
             }
 
-    def _get_chunk_data(self, chunk_id: str):
+    def _get_chunk_data(self, chunk_id: str) -> dict[str, Any]:
         """Return chunk data for a chunk ID."""
-        chunks = self._get_chunks()
+        chunks: dict[str, dict[str, Any]] = self._get_chunks()
         return chunks[chunk_id]
 
     def _get_modified(self, file: str) -> tuple[list[str], list[str]]:

@@ -19,7 +19,7 @@ class llm_model:
             torch_dtype=torch.bfloat16
         )
 
-    def Generate_answer(self, query: str, context) -> str:
+    def Generate_answer(self, query: str, context: str) -> str:
         """Generate an answer from a question and context."""
         messages = [
             {

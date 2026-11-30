@@ -5,7 +5,6 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from numpy.char import isdigit
 from .errors import Patherror
 from typing import cast, Any
 from .enums import Filestatus
@@ -53,7 +52,14 @@ STOPWORDS_EN = [
 class Tokens:
     """Store token statistics used by the lexical search index."""
     def __init__(
-        self, ids, vocab, tf, idf, docs_length, counter, files_history
+        self,
+        ids: dict[str, list[int]],
+        vocab: dict[str, int],
+        tf: dict[int, dict[str, int]],
+        idf: dict[int, float],
+        docs_length: dict[str, int],
+        counter: int,
+        files_history: dict[str, list[str]]
     ):
         """Initialize token indexes and document metadata."""
         self.ids: dict[str, list[int]] = ids
@@ -86,7 +92,6 @@ class Tokens:
             if len(token) == 1:
                 continue
             final_result.append(token)
-        
         return final_result
 
     @lru_cache(maxsize=1)
@@ -103,7 +108,9 @@ class Tokens:
 
     @lru_cache
     @staticmethod
-    def _load_json_file(save_path: Path):
+    def _load_json_file(
+        save_path: Path
+    ) -> dict[str, Any] | list[dict[str, Any]]:
         try:
             content = save_path.read_text()
             data: list[Any] | dict[str, Any] = json.loads(content)
@@ -117,9 +124,14 @@ class Tokens:
                 f"{save_path} file"
             )
         except FileNotFoundError:
+            if "chunks" in save_path.name: 
+                rest = "try running index cmd again"
+            else:
+                rest = ""
             raise Patherror(
                 " the file named "
                 f"{save_path} dose not exist"
+                f" {rest}"
             )
         except IsADirectoryError:
             raise Patherror(
@@ -208,9 +220,12 @@ class Tokens:
 
     def modify_tokens(self, file: str, save_path: Path) -> set[int]:
         """Update token data for a modified file."""
-        chunks = Tokens._load_json_file(save_path)
+        chunks = cast(
+            list[dict[str, Any]],
+            Tokens._load_json_file(save_path)
+        )
 
-        this_file_chunks = {
+        this_file_chunks: dict[str, Any] = {
             chunk["id"]: chunk
             for chunk in chunks
             if chunk["file_path"] == file
@@ -263,7 +278,10 @@ class Tokens:
 
     def add_tokens(self, file: str, save_path: Path) -> set[int]:
         """Add token data for a new file."""
-        chunks = Tokens._load_json_file(save_path)
+        chunks = cast(
+            list[dict[str, Any]],
+            Tokens._load_json_file(save_path)
+        )
 
         this_file_chunks = {
             chunk["id"]: chunk
@@ -348,7 +366,9 @@ class BM25:
         self._calculate_avgdl()
         self.save()
 
-    def re_index(self, rec_result: tuple[bool, dict[str, Filestatus]]):
+    def re_index(
+            self,
+            rec_result: tuple[bool, dict[str, Filestatus]]) -> None:
         """Update the BM25 index after file changes."""
         self.load()
         affected_tokens = set()
@@ -372,7 +392,7 @@ class BM25:
         self._calculate_avgdl()
         self.save()
 
-    def save(self):
+    def save(self) -> None:
         """Save the BM25 index to disk."""
         try:
             if not self.save_dir.exists():
@@ -424,10 +444,13 @@ class BM25:
     @lru_cache
     def get_chunks_index(self) -> dict[str, int]:
         """Map chunk IDs to their positions in the chunk list."""
-        chunks = Tokens._load_json_file(self.chunks_path)
+        chunks = cast(
+            list[dict[str, Any]],
+            Tokens._load_json_file(self.chunks_path)
+        )
         return {chunk["id"]: index for index, chunk in enumerate(chunks)}
 
-    def search(self, query: str, k) -> list[int]:
+    def search(self, query: str, k: int) -> list[int]:
         """Return the top matching chunk positions for a query."""
         tokens = Tokens.get_tokens(query)
         chunks_index = self.get_chunks_index()

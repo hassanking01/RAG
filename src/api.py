@@ -1,6 +1,8 @@
+from typing import Any
+
 from fastapi import FastAPI
 from pydantic import BaseModel
-from src.Rag import RAG
+from src.rag import RAG
 import uvicorn
 
 app = FastAPI()
@@ -13,7 +15,9 @@ class Query(BaseModel):
 
 
 @app.get("/get_response")
-async def get_response(payload: Query):
+async def get_response(
+    payload: Query
+) -> dict[str, Any]:
     """Return a RAG answer for an API question."""
     result = rag.answer(payload.question, k=5)
     return result.model_dump(mode="json")

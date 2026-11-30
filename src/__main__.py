@@ -1,8 +1,11 @@
+from typing import Any
+
+
 if "__main__" == __name__:
 
     try:
         import fire
-        from .Rag import RAG
+        from src.rag import RAG
         from rich import print
         from sys import argv
         from .errors import (
@@ -32,13 +35,15 @@ if "__main__" == __name__:
             print(f"this is the only funtions allowd {list(commands.keys())}")
             exit()
 
-        def serialize(result):
+        def serialize(
+                result: dict[str, Any] | Any
+        ) -> None | Any:
             if result is commands:
                 return result
             if result:
                 print(result)
             return None
-        result = fire.Fire(commands, serialize=serialize)
+        fire.Fire(commands, serialize=serialize)
 
     except KeyboardInterrupt:
         print("good bye")
@@ -51,5 +56,5 @@ if "__main__" == __name__:
         IndexError,
     ) as e:
         print(f"[red]{e.__class__.__name__}[/red]:", e)
-    # except BaseException as e:
-    #     print(f"[red]{e.__class__.__name__}[/red]", e)
+    except BaseException as e:
+        print(e)

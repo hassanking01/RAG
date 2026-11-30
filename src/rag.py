@@ -36,7 +36,7 @@ install()
 
 class RAG:
     """Coordinate chunking, retrieval, evaluation, and answer generation."""
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize the RAG pipeline and its indexes."""
 
         self.raw_path = Path("data/raw")
@@ -66,10 +66,13 @@ class RAG:
         self.cache.parent.mkdir(parents=True, exist_ok=True)
         if not self.cache.exists():
             return {}
-        data: dict[str, Any] = Tokens._load_json_file(self.cache)
+        data = cast(
+            dict[str, Any],
+            Tokens._load_json_file(self.cache)
+        )
         return data
 
-    def index(self, max_chunk_size: int = 2000):
+    def index(self, max_chunk_size: int = 2000) -> None:
         """Build a new index or update the existing one."""
         from .semantic import VectorDb
         self.semantic = VectorDb(
@@ -93,7 +96,11 @@ class RAG:
                 self.lexical.re_index(edited)
                 self.semantic.re_index(edited)
 
-    def _rrf(self, results: list[list[int]], k=60):
+    def _rrf(
+            self,
+            results: list[list[int]],
+            k: int = 60
+    ) -> list[tuple[int, float]]:
         """Combine ranked results using reciprocal rank fusion."""
         scores: dict[int, float] = {}
 
@@ -108,10 +115,13 @@ class RAG:
         )
 
     @lru_cache
-    def _get_chunks(self):
+    def _get_chunks(self) -> list[MinimalSource]:
         """Load all saved chunks as source models."""
         try:
-            chunks = Tokens._load_json_file(self.chunker.save_path)
+            chunks = cast(
+                list[dict[str, Any]],
+                Tokens._load_json_file(self.chunker.save_path)
+            )
             return [
                 MinimalSource(**data)
                 for data in chunks
@@ -122,7 +132,11 @@ class RAG:
                 " MinimalSource structer"
             )
 
-    def search(self, query: str, k: int = 10):
+    def search(
+            self,
+            query: str,
+            k: int = 10
+    ) -> MinimalSearchResults:
         """Search indexed files and return the best sources."""
         query = str(query)
         if not query.strip():
@@ -207,7 +221,7 @@ class RAG:
         print(f"result are saved in {save_result}")
 
     @lru_cache
-    def model(self):
+    def model(self) -> "llm_model":
         """Create and cache the language model."""
         from .LLM import llm_model
 
@@ -237,18 +251,20 @@ class RAG:
         context = ""
         for source in minimal_source.retrieved_sources:
             file = Path(source.file_path)
+            if not file.is_file():
+                continue
             try:
                 file_text = file.read_text()
                 source_text = file_text[
                     source.first_character_index:source.last_character_index
                 ]
             except BaseException:
-                continue
+                raise ValueError(
+                    "some files for"
+                    f" {minimal_source.question_id} sources"
+                    " are corrapt or they are binary files"
+                )
             context += f"- {source_text}\n"
-        if not context:
-            raise ValueError(
-                "all the files are corrapt or the are binary now"
-            )
         answer = model.Generate_answer(query, context)
         result: MinimalAnswer = MinimalAnswer(
             question_id=minimal_source.question_id,
@@ -275,11 +291,13 @@ class RAG:
         query: str,
         minimal_source: list[MinimalSource],
         model: "llm_model",
-    ):
+    ) -> MinimalAnswer:
         """Generate a modeled answer for one question."""
         context = ""
         for source in minimal_source:
             file = Path(source.file_path)
+            if not file.is_file():
+                continue
             try:
                 file_text = file.read_text()
                 source_text = file_text[
@@ -288,7 +306,7 @@ class RAG:
                 context += f"- {source_text}\n"
             except BaseException:
                 raise ValueError(
-                    f"all the files in {question_id} sources"
+                    f"some files for {question_id} sources"
                     " are corrapt or they are binary files"
                 )
         answer = model.Generate_answer(query, context)
@@ -301,7 +319,7 @@ class RAG:
         )
 
     @lru_cache
-    def _load_semantic(self):
+    def _load_semantic(self) -> bool:
         """Create and cache the semantic index object."""
         from .semantic import VectorDb
 
@@ -310,7 +328,7 @@ class RAG:
 
     def answer_dataset(
         self, student_search_results_path: str, save_directory: str
-    ):
+    ) -> None:
         """Answer saved search results and write the answers."""
         model = self.model()
         search_results_file = Path(student_search_results_path)
@@ -413,7 +431,11 @@ class RAG:
             )
         return dataset, student_search_results
 
-    def evaluate(self, student_search_results_path: str, dataset_path: str):
+    def evaluate(
+            self,
+            student_search_results_path: str,
+            dataset_path: str
+    ) -> None:
         """Calculate recall for saved search results."""
         _student_search_results_path = Path(student_search_results_path)
         _dataset_path = Path(dataset_path)
@@ -483,11 +505,10 @@ class RAG:
                 recall_k[k] /= number_of_questions
 
         print("Evaluation Results")
-
         print(f"Questions evaluated: {len(questions_map)}")
-        print("=" * 30, "\n")
+        print("=" * 35, "\n")
         for k in recall_k:
             print(
-                f"Recall@{k}: {recall_k[k]:.3f} ({recall_k[k]*100:.1f})%"
+                f" Recall@{k}: {recall_k[k]:.3f} ({recall_k[k]*100:.1f})%"
                 )
         print({f"recall@{k}": recall_k[k] for k in recall_k})

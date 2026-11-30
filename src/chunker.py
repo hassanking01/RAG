@@ -38,7 +38,7 @@ class Chunker:
 
     def _node_length(self, node: ast.stmt) -> int:
         """Return the character length of an AST node."""
-        start, end  = self._get_start_end(node)
+        start, end = self._get_start_end(node)
         return end - start
 
     def _get_first_buffer(self) -> int:
@@ -56,7 +56,7 @@ class Chunker:
         start = self.lines[start_line] + start_offsit
         end = self.lines[end_line] + end_offsit
         return start, end
-        
+
     @lru_cache(maxsize=1)
     def _get_chunk_contet(self, file: Path) -> str:
         """Read and return a file's content."""
@@ -150,7 +150,7 @@ class Chunker:
                 "the python file you are"
                 " trying to chunk have an error:"
                 f"{e}"
-                ) 
+                )
         chunks = []
         self.lines = [0]
         for line in self.content.splitlines(keepends=True):
@@ -177,7 +177,7 @@ class Chunker:
             chunks.extend(self._flush_buffer())
         return chunks
 
-    def _handel_markdown(self):
+    def _handel_markdown(self) -> list[dict[str, Any]]:
         """Chunk the current Markdown file."""
         result = []
         try:
@@ -293,7 +293,7 @@ class Chunker:
 
         return chunks
 
-    def _chunk_file(self, file: Path):
+    def _chunk_file(self, file: Path) -> list[dict[str, Any]]:
         """Chunk one supported file."""
         try:
             file.read_text()
@@ -337,7 +337,7 @@ class Chunker:
         file = self.save_path.parent / ".max_chunk_size"
         file.write_text(str(max_chunk_size))
 
-    def chunk(self, data_path: Path, max_chunk_size: int):
+    def chunk(self, data_path: Path, max_chunk_size: int) -> None:
         """Chunk all supported files in a data directory."""
         self.max_chunk_size = max_chunk_size
         files = [
@@ -365,7 +365,11 @@ class Chunker:
             raise Patherror("could not save chunks")
         self._save_max_chunk_size(max_chunk_size)
 
-    def re_chunk(self, data_path: Path, max_chunk_size: int):
+    def re_chunk(
+            self,
+            data_path: Path,
+            max_chunk_size: int
+    ) -> tuple[bool, dict[str, Filestatus]]:
         """Find changed files and rebuild their chunks."""
         files = [
             file
@@ -373,7 +377,10 @@ class Chunker:
             if file.is_file() and self._is_valid_file(file)
         ]
         self.check_empy_files(files)
-        chunks = Tokens._load_json_file(self.save_path)
+        chunks = cast(
+            list[dict[str, Any]],
+            Tokens._load_json_file(self.save_path)
+        )
         old_files = {
             chunk["file_path"]: chunk["mtime"] for chunk in chunks
         }
@@ -392,7 +399,6 @@ class Chunker:
             except BaseException:
                 continue
             if self._file_type() == FileType.PYTHON:
-                
                 try:
                     tree = ast.parse(self.content)
                 except BaseException as e:
@@ -444,7 +450,7 @@ class Chunker:
         except Exception:
             raise Patherror("could not save chunks")
         self._save_max_chunk_size(max_chunk_size)
-        return len(filted_chunks) != len(chunks), edited
+        return (len(filted_chunks) != len(chunks), edited)
 
     def _is_valid_file(self, file: Path) -> bool:
         """Return whether a file extension is supported."""
