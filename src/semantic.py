@@ -5,7 +5,6 @@ from pathlib import Path
 from typing import Any, cast
 
 import numpy
-from sentence_transformers import SentenceTransformer
 from .lexical import Tokens
 from .enums import Filestatus
 from .errors import Patherror
@@ -20,12 +19,13 @@ class VectorDb:
         model_name: str = "sentence-transformers/all-MiniLM-L6-v2",
     ) -> None:
         """Initialize the semantic vector database."""
-        self.model: SentenceTransformer = SentenceTransformer(model_name)
+        self.model_name = model_name
         self.chunks_path = chunks_path
         self.save_path = processed_path / "semantic"
         self._is_loaded = False
         self.metadata: list[list[str]] = []
         self.files_history: dict[str, list[str]] = {}
+        self._is_model_loaded = False
 
     def is_save_path(self) -> bool:
         """Return whether both semantic index files exist."""
@@ -44,6 +44,7 @@ class VectorDb:
 
     def index(self) -> None:
         """Create and save embeddings for all chunks."""
+        self._load_model()
         chunks = cast(
             list[dict[str, Any]],
             Tokens._load_json_file(self.chunks_path)
@@ -119,8 +120,16 @@ class VectorDb:
             raise Patherror("could not save semantic metadata")
         numpy.save(self.save_path / "embeddings.npy", self._embeddings)
 
+    def _load_model(self) -> None:
+        """creats sentence transformers instance."""
+        from sentence_transformers import SentenceTransformer
+        self.model: SentenceTransformer = SentenceTransformer(self.model_name)
+        self._is_model_loaded = True
+
     def load(self) -> None:
         """Load semantic metadata and embeddings from disk."""
+        if not self._is_model_loaded:
+            self._load_model()
         try:
             with open(self.save_path / "metadata.pkl", "rb") as f:
                 t_metadata = pickle.load(f)

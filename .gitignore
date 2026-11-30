@@ -1,4 +1,5 @@
 # Python-generated files
+.mypy_cache
 test
 wasakh.py
 __pycache__/

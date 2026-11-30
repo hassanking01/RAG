@@ -13,7 +13,9 @@ if "__main__" == __name__:
             Patherror,
             EmptyData,
             EvaluationError,
+            ModelError,
         )
+
         rag = RAG()
 
         commands = {
@@ -52,9 +54,10 @@ if "__main__" == __name__:
         Patherror,
         EmptyData,
         EvaluationError,
+        ModelError,
         ValueError,
         IndexError,
     ) as e:
         print(f"[red]{e.__class__.__name__}[/red]:", e)
     except BaseException as e:
-        print(e)
+        print("BaseException", e)

@@ -80,7 +80,7 @@ class Tokens:
             for sub_token in token.split("_"):
                 result += [sub_token.lower()]
         if re.search(r"([a-z0-9]{2,})([A-Z][a-z]+)", token):
-            tokens = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", token)
+            tokens = re.sub(r"([a-z0-9]{2,})([A-Z])", r"\1 \2", token)
             for item in tokens.lower().split():
                 result += [item]
         final_result = []
@@ -106,8 +106,8 @@ class Tokens:
                 " try doing index again"
             )
 
-    @lru_cache
     @staticmethod
+    @lru_cache
     def _load_json_file(
         save_path: Path
     ) -> dict[str, Any] | list[dict[str, Any]]:
@@ -124,7 +124,7 @@ class Tokens:
                 f"{save_path} file"
             )
         except FileNotFoundError:
-            if "chunks" in save_path.name: 
+            if "chunks" in save_path.name:
                 rest = "try running index cmd again"
             else:
                 rest = ""

@@ -38,8 +38,14 @@ class RAG:
     """Coordinate chunking, retrieval, evaluation, and answer generation."""
     def __init__(self) -> None:
         """Initialize the RAG pipeline and its indexes."""
-
         self.raw_path = Path("data/raw")
+        if not self.raw_path.is_dir():
+            raise Patherror(
+                "there is no raw data folder"
+                " make directory in data folder"
+                "\n called raw and past all your python"
+                " and markdown files"
+            )
         self.processed_path = Path("data/processed")
         self.cache = self.processed_path / "cache/cache.json"
         if not self.processed_path.exists():
@@ -74,15 +80,22 @@ class RAG:
 
     def index(self, max_chunk_size: int = 2000) -> None:
         """Build a new index or update the existing one."""
-        from .semantic import VectorDb
-        self.semantic = VectorDb(
-            self.processed_path, self.chunker.save_path
-        )
-
+        try:
+            max_chunk_size = int(max_chunk_size)
+        except ValueError:
+            raise MaxChunkSizeError(
+                "max_chunk_size should"
+                f" be an integer got '{max_chunk_size}'"
+            )
         if not 200 <= max_chunk_size <= 2000:
             raise MaxChunkSizeError(
                 "max_chunk_size should be between 200 and 2000"
             )
+
+        from .semantic import VectorDb
+        self.semantic = VectorDb(
+            self.processed_path, self.chunker.save_path
+        )
 
         if self._is_full_indexing(max_chunk_size):
             self.chunker.chunk(self.raw_path, max_chunk_size)
@@ -142,6 +155,10 @@ class RAG:
         if not query.strip():
             raise EmptyData("the query is an empty string")
         if k <= 0:
+            raise ValueError("the top k should be positive number")
+        try:
+            k = int(k)
+        except ValueError:
             raise ValueError("the top k should be positive number")
         if not self.is_semantic_loaded:
             self._load_semantic()
@@ -229,12 +246,15 @@ class RAG:
 
     def answer(self, query: str, k: int = 10) -> MinimalAnswer:
         """Generate an answer using search results as context."""
+        query = str(query)
+        if not query.strip():
+            raise EmptyData("the query is an empty string")
+        if k <= 0:
+            raise ValueError("the top k should be positive number")
         try:
             k = int(k)
         except ValueError:
-            raise ValueError(
-                f"invalid k data type expected int got {type(k)}"
-            )
+            raise ValueError("the top k should be positive number")
         cache = self.load_cache()
         key = f"{query.strip().lower()}-k={k}"
         if key in cache:
@@ -324,6 +344,7 @@ class RAG:
         from .semantic import VectorDb
 
         self.semantic = VectorDb(self.processed_path, self.chunker.save_path)
+        self.semantic._load_model()
         return True
 
     def answer_dataset(
